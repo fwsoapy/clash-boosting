@@ -1,0 +1,6 @@
+# Never publish keys or local tools
+api_token.txt
+*.token
+.env
+*.zip
+__pycache__/

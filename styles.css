@@ -1,0 +1,143 @@
+/* Hallmark · custom · Clash night navy with trophy gold, Lilita One heads on Figtree. One idea: the price calculator is the hero.
+   critique: the calculator sits on the first screen; every colour and font comes from the tokens below.
+   waive 24b: the order card is a dense form, its 6 to 18px rhythm is tuned by eye. waive F4: the flagged pair is the tab strip, not two buttons. */
+:root {
+  --bg: #0c1733;
+  --bg-glow: #1a2f6b;
+  --surface: #13224a;
+  --surface-2: #1a2c5c;
+  --line: #2b4080;
+  --text: #eef2ff;
+  --muted: #aab6dd;
+  --gold: #ffc23a;
+  --gold-hi: #ffe27a;
+  --on-gold: #2b1a00;
+  --discord: #4752c4;
+  --discord-hi: #3c45a5;
+  --good: #57e08c;
+  --warn: #ffd166;
+  --bad: #ff8a8a;
+  --font-head: "Lilita One", system-ui, sans-serif;
+  --font-body: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --radius-card: 20px;
+  --radius-field: 12px;
+  --gap: clamp(16px, 3vw, 28px);
+}
+
+* { box-sizing: border-box; }
+html, body { overflow-x: clip; }
+body {
+  margin: 0;
+  background: radial-gradient(1100px 560px at 70% -10%, var(--bg-glow), transparent 70%), var(--bg);
+  color: var(--text);
+  font: 400 16px/1.55 var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+.sprite { position: absolute; overflow: hidden; }
+.wrap { width: min(1080px, 100% - 2 * var(--gap)); margin-inline: auto; }
+h1, h2, h3 { font-family: var(--font-head); font-weight: 400; line-height: 1.1; margin: 0; letter-spacing: .01em; text-wrap: balance; overflow-wrap: break-word; min-width: 0; }
+a { color: var(--gold); }
+:focus-visible { outline: 3px solid var(--gold-hi); outline-offset: 3px; }
+
+/* header */
+.top { display: flex; align-items: center; justify-content: space-between; padding-block: 18px; }
+.brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; color: var(--text); text-decoration: none; font: 1.45rem var(--font-head); }
+.brand-mark { width: 34px; height: 34px; }
+
+/* buttons */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  min-height: 52px; padding: 0 22px; border-radius: 14px; border: 0; cursor: pointer;
+  font: 700 1.05rem var(--font-body); text-decoration: none;
+  transition: transform .12s ease, background-color .15s ease;
+}
+.btn svg { width: 22px; height: 22px; flex: none; }
+.btn:active { transform: translateY(1px) scale(.98); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn-small { min-height: 44px; padding: 0 16px; font-size: .95rem; }
+.btn-discord { background: var(--discord); color: var(--text); }
+.btn-discord:hover { background: var(--discord-hi); }
+.btn-ghost { background: transparent; color: var(--text); box-shadow: inset 0 0 0 2px var(--line); }
+.btn-ghost:hover { background: var(--surface-2); }
+
+/* hero */
+.hero { display: grid; gap: var(--gap); align-items: center; padding-block: 12px 56px; }
+@media (min-width: 900px) { .hero { grid-template-columns: minmax(0, 1fr) minmax(0, 460px); padding-top: 32px; } }
+h1 { font-size: clamp(2.5rem, 6.4vw, 4.4rem); }
+.lede { font-size: 1.2rem; color: var(--muted); max-width: 30ch; margin: 18px 0 0; }
+.handle { margin: 22px 0 0; color: var(--muted); }
+.handle b { color: var(--text); }
+
+/* calculator card */
+.calc { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); padding: clamp(16px, 3vw, 24px); }
+.tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px; background: var(--bg); border-radius: 14px; }
+.tabs button {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 60px; padding: 8px 2px;
+  border: 0; border-radius: 11px; background: transparent; color: var(--muted); cursor: pointer;
+  font: 600 .85rem var(--font-body); transition: background-color .15s ease, color .15s ease;
+}
+.tabs svg { width: 22px; height: 22px; }
+.tabs button:hover { color: var(--text); }
+.tabs button[aria-selected="true"] { background: var(--surface-2); color: var(--gold); }
+
+#panel { display: grid; gap: 14px; margin-top: 18px; }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.pair[hidden] { display: none; }
+label { display: grid; gap: 6px; font-size: .9rem; color: var(--muted); font-weight: 500; }
+input, select {
+  width: 100%; min-height: 48px; padding: 0 12px; border-radius: var(--radius-field);
+  border: 1px solid var(--line); background: var(--bg); color: var(--text); font: 600 1.05rem var(--font-body);
+}
+input:hover, select:hover { border-color: var(--muted); }
+input[aria-invalid="true"] { border-color: var(--bad); }
+.account { margin: 0; padding: 14px 0 0; border: 0; border-top: 1px solid var(--line); min-width: 0; }
+.account[hidden] { display: none; }
+.account legend { padding: 14px 0 10px; font-weight: 700; color: var(--text); }
+.fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.fields label:last-child { grid-column: 1 / -1; }
+
+.result { margin-top: 18px; padding: 16px 18px; border-radius: 16px; background: var(--bg); }
+.price-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.price { margin: 0; font: clamp(2.8rem, 9vw, 3.6rem)/1 var(--font-head); color: var(--gold); }
+.price.is-off { color: var(--muted); font-size: 1.15rem; font-family: var(--font-body); font-weight: 600; }
+.eta { margin: 0; color: var(--muted); }
+.eta b { color: var(--text); }
+.note { margin: 10px 0 0; font-size: .92rem; color: var(--muted); }
+.note[data-kind="good"] { color: var(--good); }
+.note[data-kind="warn"] { color: var(--warn); }
+.note[data-kind="bad"] { color: var(--bad); }
+
+.actions { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 10px; margin-top: 14px; }
+.toast { min-height: 1.4em; margin: 10px 0 0; text-align: center; font-size: .92rem; color: var(--good); }
+
+/* steps */
+.steps, .prices { padding-block: 40px; }
+h2 { font-size: clamp(1.9rem, 4vw, 2.6rem); }
+.steps ol { list-style: none; counter-reset: step; display: grid; gap: var(--gap); padding: 0; margin: 24px 0 0; }
+@media (min-width: 760px) { .steps ol { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.steps li { counter-increment: step; }
+.steps li::before { content: counter(step); display: grid; place-items: center; width: 40px; height: 40px; margin-bottom: 12px; border-radius: 50%; background: var(--gold); color: var(--on-gold); font: 1.3rem var(--font-head); }
+.steps h3 { font-size: 1.4rem; }
+.steps p { margin: 6px 0 0; color: var(--muted); max-width: 34ch; }
+
+/* price list */
+.sub { margin: 8px 0 0; color: var(--muted); }
+.tables { display: grid; gap: var(--gap); margin-top: 24px; }
+@media (min-width: 760px) { .tables { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+table { width: 100%; border-collapse: collapse; }
+caption { text-align: left; font: 1.3rem var(--font-head); padding-bottom: 8px; }
+td { padding: 9px 0; border-top: 1px solid var(--line); }
+td:last-child { text-align: right; font-weight: 700; color: var(--gold); font-variant-numeric: tabular-nums; }
+
+.foot { padding-block: 40px 56px; border-top: 1px solid var(--line); color: var(--muted); }
+.foot p { margin: 0; }
+.legal { margin-top: 8px !important; font-size: .85rem; }
+
+@media (max-width: 420px) {
+  .tabs button { font-size: .76rem; }
+  .actions { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn, .tabs button { transition: none; }
+  .btn:active { transform: none; }
+}
