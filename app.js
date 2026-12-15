@@ -15,7 +15,7 @@ let order = "";
 fill($("rFrom"), Calc.LEAGUES.map((n, i) => [i + 1, n]), 1);
 fill($("rTo"), Calc.LEAGUES.map((n, i) => [i + 1, n]), 4);
 fill($("kt"), range(1, 16).reverse().map(n => [n, n]), 15);
-fill($("top"), range(9, 16).reverse().map(n => [n, n]), 15);
+fill($("top"), range(1, 16).reverse().map(n => [n, n]), 15);
 fill($("count"), range(1, 8).map(n => [n, n === 8 ? "All 8" : n]), 4);
 
 /** The account in calc.js terms. Cards below the top level are counted one level lower, a fair guess for most decks. */
@@ -28,8 +28,8 @@ function account() {
 
 /** A whole number from a field, kept inside its min and max; null when empty or not a number. */
 function field(input) {
-  const v = Math.floor(Number(input.value));
-  const ok = input.value.trim() !== "" && Number.isFinite(v) && v >= +input.min && v <= +input.max;
+  const v = Number(input.value);
+  const ok = input.value.trim() !== "" && Number.isInteger(v) && v >= +input.min && v <= +input.max;
   input.setAttribute("aria-invalid", String(!ok));
   return ok ? v : null;
 }
@@ -41,11 +41,10 @@ function request() {
   return { challenge: $("cKind").value, count: +$("cCount").value };
 }
 
-function describe(req) {
-  if (kind === "trophies") return `Trophies: ${num(req.from)} to ${num(req.to)}`;
-  if (kind === "medals") return `Ultimate Champ medals: ${num(req.from)} to ${num(req.to)}`;
-  if (kind === "ranked") return `Ranked: ${Calc.LEAGUES[req.from - 1]} to ${Calc.LEAGUES[req.to - 1]}`;
-  return `${Calc.CHALLENGES[req.challenge].name}: ${req.count} × 12 wins`;
+function goalText(req) {
+  if (kind === "challenge") return `${req.count} × 12 wins`;
+  if (kind === "ranked") return [Calc.LEAGUES[req.from - 1], Calc.LEAGUES[req.to - 1]].join(" to ");
+  return [num(req.from), num(req.to)].join(" to ");
 }
 
 const FIT = {
@@ -61,15 +60,28 @@ function show(text, kindOf, el = $("note")) {
 }
 
 function update() {
+  $("toast").textContent = "";
+  $("type").textContent = document.querySelector('[aria-selected="true"]').textContent.trim();
   $("account").hidden = kind === "challenge";
+  const count = $("count");
+  if ($("top").value === "1" && !count.disabled) {
+    count.dataset.previous = count.value;
+    count.value = "8";
+    count.disabled = true;
+  } else if ($("top").value !== "1" && count.disabled) {
+    count.value = count.dataset.previous;
+    count.disabled = false;
+  }
   const req = request();
   const limit = kind === "medals" ? "0 to 3,500" : "0 to 14,000";
-  if (req.from === null || req.to === null) return off(`Enter numbers from ${limit}.`);
+  if (req.from === null || req.to === null) return off(`Enter whole numbers from ${limit}.`);
   if (kind !== "challenge" && !(req.to > req.from)) return off("Set a goal above where you are now.");
 
   const acc = account();
   const q = Calc.quote(kind, req, acc);
   if (!q.ok) return off("Set a goal above where you are now.");
+  $("goal").textContent = goalText(req);
+  if (kind === "challenge") $("type").textContent = Calc.CHALLENGES[req.challenge].name;
   $("price").textContent = money(q.price);
   $("price").classList.remove("is-off");
   $("eta").textContent = q.promise;
@@ -78,7 +90,8 @@ function update() {
   else show(q.verdict && FIT[q.verdict.kind], q.verdict && q.verdict.kind);
   show(q.bulk ? `Includes ${Math.round(q.bulk * 100)}% off for a longer order.` : "", "good", $("bulk"));
 
-  const lines = ["Boost order", describe(req)];
+  const title = kind === "medals" ? "Ultimate Champ medals" : $("type").textContent;
+  const lines = ["Boost order", `${title}: ${goalText(req)}`];
   if (kind !== "challenge") {
     const n = +$("count").value;
     lines.push(`King level ${acc.kt}, highest cards level ${$("top").value} (${n === 8 ? "all 8" : n} in deck)`);
@@ -88,9 +101,10 @@ function update() {
 }
 
 function off(message) {
+  $("goal").textContent = "N/A";
   $("price").textContent = message;
   $("price").classList.add("is-off");
-  $("eta").textContent = "–";
+  $("eta").textContent = "N/A";
   show("");
   show("", null, $("bulk"));
   order = "";
@@ -149,14 +163,26 @@ $("calc").addEventListener("change", update);
 $("calc").addEventListener("submit", e => e.preventDefault());
 
 $("copy").addEventListener("click", async () => {
-  if (!order) return toast("Fix the numbers above first.");
+  if (!order) return toast("Fix the numbers first.");
   toast(await copy(order) ? "Order copied. Paste it in my Discord DMs." : "Couldn't copy. Send me your goal on Discord instead.");
 });
 
 // Order on Discord: copy the order, then let the link open my profile (the Discord app on phones).
 document.querySelector(".js-order").addEventListener("click", e => {
-  if (!order) { e.preventDefault(); return toast("Fix the numbers above first."); }
+  if (!order) { e.preventDefault(); return toast("Fix the numbers first."); }
   copy(order).then(ok => toast(ok ? `Order copied. Paste it in your DM to ${DISCORD}.` : `Message ${DISCORD} on Discord with your goal.`));
+});
+
+const prices = $("prices");
+$("rates").addEventListener("click", () => {
+  prices.showModal();
+  $("tables").scrollTop = 0;
+});
+$("close").addEventListener("click", () => prices.close());
+prices.addEventListener("click", e => {
+  if (e.target !== prices) return;
+  const rect = prices.getBoundingClientRect();
+  if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) prices.close();
 });
 
 /* price list, straight from the price tables so it can't drift */

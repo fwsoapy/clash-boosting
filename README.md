@@ -1,9 +1,9 @@
-# Clash Royale boosting by fwsoapy
+# Clash boosting by fwsoapy
 
 Order page for Clash Royale boosts: trophies, ranked, Ultimate Champ medals and challenges.
 Pick a goal, see the price, then message **fwsoapy** on Discord.
 
-Live site: https://fwsoapy.github.io/clash-royale-boosting/
+Live site: https://fwsoapy.github.io/clash-boosting/
 
 ## Files
 
