@@ -42,6 +42,7 @@ const TROPHY_BANDS = [
   { from: 8000,  to: 10000, price: 4,  opp: 13.5, win: 0.8,  minutes: 3.8 },
   { from: 10000, to: 12000, price: 5,  opp: 15,   win: 0.75, minutes: 4 },
   { from: 12000, to: 14000, price: 5,  opp: 16,     win: 0.7,  minutes: 4.2 },
+  { from: 14000, to: 15000, price: 3,  opp: 16,     win: 0.68, minutes: 4.3 },   // no offers: 1,000 trophies at the rate below, rounded up
 ];
 
 // Ranked has seven leagues, numbered 1 to 7 by the game and its API. The game calls the first three Master I to

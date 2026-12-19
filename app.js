@@ -73,7 +73,7 @@ function update() {
     count.disabled = false;
   }
   const req = request();
-  const limit = kind === "medals" ? "0 to 3,500" : "0 to 14,000";
+  const limit = kind === "medals" ? "0 to 3,500" : "0 to 15,000";
   if (req.from === null || req.to === null) return off(`Enter whole numbers from ${limit}.`);
   if (kind !== "challenge" && !(req.to > req.from)) return off("Set a goal above where you are now.");
 
