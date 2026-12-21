@@ -1,6 +1,7 @@
 "use strict";
 /* The order page: reads the picks, asks calc.js for the price, and copies a short order for Discord. */
 const DISCORD = "fwsoapy";
+const LOOKUP = "https://clash-lookup.torchchess.workers.dev/player/";
 const $ = id => document.getElementById(id);
 const fill = (sel, items, picked) => {
   sel.replaceChildren(...items.map(([value, text]) => new Option(text, value, false, String(value) === String(picked))));
@@ -11,19 +12,25 @@ const num = n => n.toLocaleString("en-US");
 
 let kind = "trophies";
 let order = "";
+let blocked = "";   // why the goal is out of reach, when it is
+let looked = null;  // the account from a tag lookup, until a level is changed by hand
 
 fill($("rFrom"), Calc.LEAGUES.map((n, i) => [i + 1, n]), 1);
 fill($("rTo"), Calc.LEAGUES.map((n, i) => [i + 1, n]), 4);
 fill($("kt"), range(1, 16).reverse().map(n => [n, n]), 15);
 fill($("top"), range(1, 16).reverse().map(n => [n, n]), 15);
-fill($("count"), range(1, 8).map(n => [n, n === 8 ? "All 8" : n]), 4);
+fill($("count"), range(1, 10).map(n => [n, n === 10 ? "10+" : n]), 4);
+fill($("potions"), range(0, 24).map(n => [n, n === 24 ? "24+" : n]), 0);
 
-/** The account in calc.js terms. Cards below the top level are counted one level lower, a fair guess for most decks. */
+/** The account in calc.js terms: the looked-up one, or from the picks. Picked cards below the top level are counted
+    one level lower, a fair guess for most decks. Level 16 cards past 8 make the second deck past 14,500. */
 function account() {
-  const kt = +$("kt").value, top = +$("top").value, n = +$("count").value;
-  if (top >= 16) return { kt, l16: n, l15: 0, rest: 15, potions: 0 };
-  if (top === 15) return { kt, l16: 0, l15: n, rest: 14, potions: 0 };
-  return { kt, l16: 0, l15: 0, rest: (n * top + (8 - n) * (top - 1)) / 8, potions: 0 };
+  const potions = +$("potions").value;
+  if (looked) return { ...looked.account, potions };
+  const kt = +$("kt").value, top = +$("top").value, n = +$("count").value, inDeck = Math.min(8, n);
+  if (top >= 16) return { kt, l16: n, l15: 0, rest: 15, potions };
+  if (top === 15) return { kt, l16: 0, l15: inDeck, rest: 14, potions };
+  return { kt, l16: 0, l15: 0, rest: (inDeck * top + (8 - inDeck) * (top - 1)) / 8, potions };
 }
 
 /** A whole number from a field, kept inside its min and max; null when empty or not a number. */
@@ -49,8 +56,7 @@ function goalText(req) {
 
 const FIT = {
   good: "Your cards are ready for this.",
-  warn: "Your cards are a little low, so this takes longer. That's in the price.",
-  bad: "Your cards may be too low for this goal. Message me first and I'll check.",
+  warn: "Your account can reach this, but it takes longer.",
 };
 
 function show(text, kindOf, el = $("note")) {
@@ -61,6 +67,7 @@ function show(text, kindOf, el = $("note")) {
 
 function update() {
   $("toast").textContent = "";
+  blocked = "";
   $("type").textContent = document.querySelector('[aria-selected="true"]').textContent.trim();
   $("account").hidden = kind === "challenge";
   const count = $("count");
@@ -82,25 +89,43 @@ function update() {
   if (!q.ok) return off("Set a goal above where you are now.");
   $("goal").textContent = goalText(req);
   if (kind === "challenge") $("type").textContent = Calc.CHALLENGES[req.challenge].name;
+  const say = text => text.replaceAll("King Tower", "King level").replaceAll("This account", "Your account");
+  if (q.blocked) {
+    order = "";
+    blocked = "Not possible with these cards. Message me on Discord to talk it over.";
+    $("price").textContent = "Not possible";
+    $("price").classList.add("is-off");
+    $("eta").textContent = "N/A";
+    show(q.notes.filter(n => n.kind !== "good").map(n => say(n.text)).join("\n"), "bad");
+    show("", null, $("bulk"));
+    return;
+  }
   $("price").textContent = money(q.price);
   $("price").classList.remove("is-off");
   $("eta").textContent = q.promise;
-  const gate = q.notes.find(n => n.kind === "bad");
-  if (gate) show(gate.text.replace("King Tower", "King level").replace("This account has", "You have"), "bad");
-  else show(q.verdict && FIT[q.verdict.kind], q.verdict && q.verdict.kind);
+  const fit = q.verdict ? [FIT[q.verdict.kind]] : [];
+  show([...fit, ...q.notes.map(n => say(n.text))].join("\n"), q.verdict && q.verdict.kind);
   show(q.bulk ? `Includes ${Math.round(q.bulk * 100)}% off for a longer order.` : "", "good", $("bulk"));
 
   const title = kind === "medals" ? "Ultimate Champ medals" : $("type").textContent;
   const lines = ["Boost order", `${title}: ${goalText(req)}`];
   if (kind !== "challenge") {
-    const n = +$("count").value;
-    lines.push(`King level ${acc.kt}, highest cards level ${$("top").value} (${n === 8 ? "all 8" : n} in deck)`);
+    if (looked) {
+      const a = looked.account;
+      lines.push(`Player tag: ${looked.tag}`, `King level ${a.kt}, deck: ${a.l16} at level 16, ${a.l15} at 15, the rest about ${a.rest}` +
+        (a.spare16 ? ` (${a.spare16} more level 16 cards)` : ""));
+    } else {
+      const n = +$("count").value, top = $("top").value;
+      lines.push(`King level ${acc.kt}, highest cards level ${top} (${top === "16" && n === 10 ? "10 or more" : n} cards)`);
+    }
+    lines.push(`Boost potions: ${acc.potions}`);
   }
   lines.push(`Price: ${money(q.price)}`, `Done in: ${q.promise}`);
   order = lines.join("\n");
 }
 
 function off(message) {
+  blocked = "";
   $("goal").textContent = "N/A";
   $("price").textContent = message;
   $("price").classList.add("is-off");
@@ -163,15 +188,78 @@ $("calc").addEventListener("change", update);
 $("calc").addEventListener("submit", e => e.preventDefault());
 
 $("copy").addEventListener("click", async () => {
+  if (blocked) return toast(blocked);
   if (!order) return toast("Fix the numbers first.");
   toast(await copy(order) ? "Order copied. Paste it in my Discord DMs." : "Couldn't copy. Send me your goal on Discord instead.");
 });
 
 // Order on Discord: copy the order, then let the link open my profile (the Discord app on phones).
 document.querySelector(".js-order").addEventListener("click", e => {
+  if (blocked) return toast(blocked);   // the link still opens, to talk it over
   if (!order) { e.preventDefault(); return toast("Fix the numbers first."); }
   copy(order).then(ok => toast(ok ? `Order copied. Paste it in your DM to ${DISCORD}.` : `Message ${DISCORD} on Discord with your goal.`));
 });
+
+/* Player tag lookup. The lookup service holds the API key and limits how often anyone can ask. */
+const asked = new Map();   // tag -> the answer, so asking again costs nothing
+const cleanTag = raw => {
+  const t = raw.toUpperCase().replace(/[\s#]/g, "").replaceAll("O", "0");
+  return /^[0289PYLQGRJCUV]{3,14}$/.test(t) ? t : null;
+};
+function found(text, kindOf) {
+  show(text, kindOf, $("found"));
+}
+function use(player) {
+  const a = Calc.readAccount(player), spare16 = Math.max(0, a.total16 - a.n16);
+  if (!a.kt || a.deck.length < 8) return found("That account doesn't have 8 cards yet. Pick your levels below.", "bad");
+  looked = { tag: a.tag, account: { kt: a.kt, l16: a.n16, l15: a.n15, rest: a.rest, spare16 } };
+  // the picks show the same account, roughly; changing one goes back to the picks
+  const top = a.deck[0].level, atTop = a.deck.filter(c => c.level === top).length;
+  $("kt").value = String(a.kt);
+  $("top").value = String(Math.max(1, top));
+  $("count").value = String(Math.min(10, top === 16 && atTop === 8 ? 8 + spare16 : atTop));
+  if (a.trophies !== null && a.trophies <= 15000) {
+    $("tFrom").value = a.trophies;
+    if (!(+$("tTo").value > a.trophies)) $("tTo").value = Math.min(15000, a.trophies + 1000);
+  }
+  if (a.league) {
+    $("rFrom").value = String(a.league);
+    if (!(+$("rTo").value > a.league)) $("rTo").value = String(Math.min(Calc.LEAGUES.length, a.league + 1));
+    if (a.league === Calc.UC && a.medals <= 3500) $("mFrom").value = a.medals;
+  }
+  found([`Found ${a.name}: King level ${a.kt}, best deck ${a.n16} cards at 16, ${a.n15} at 15.`, ...a.notes.map(n => n.text)].join("\n"));
+  update();
+}
+async function lookUp() {
+  const tag = cleanTag($("tag").value);
+  if (!tag) return found("That tag doesn't look right. It's on your profile, under your name, like #ABC123.", "bad");
+  if (asked.has(tag)) return use(asked.get(tag));
+  const button = $("find");
+  button.disabled = true;
+  found("Looking up...");
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 12000);
+  try {
+    const res = await fetch(LOOKUP + tag, { signal: stop.signal });
+    const body = await res.json().catch(() => ({}));
+    if (res.ok && Array.isArray(body.cards)) { asked.set(tag, body); return use(body); }
+    found({ 404: "No player has that tag. Check it on your profile.", 429: "Too many lookups right now. Try again in a minute, or pick your levels below." }[res.status] ||
+      "The lookup isn't working right now. Pick your levels below.", "bad");
+  } catch {
+    found("The lookup isn't working right now. Pick your levels below.", "bad");
+  } finally {
+    clearTimeout(timer);
+    button.disabled = false;
+  }
+}
+$("find").addEventListener("click", lookUp);
+$("tag").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); lookUp(); } });
+for (const id of ["kt", "top", "count"]) {
+  $(id).addEventListener("change", () => {
+    if (!looked) return;
+    looked = null;
+    found("Using the levels you picked.");
+  });
+}
 
 const prices = $("prices");
 $("rates").addEventListener("click", () => {

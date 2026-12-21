@@ -126,10 +126,16 @@
 
           <fieldset class="account" id="account">
             <legend>Your account</legend>
+            <div class="lookup">
+              <label>Player tag <span class="opt">(optional, fills in your levels)</span><input id="tag" type="text" placeholder="#ABC123" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+              <button type="button" class="btn" id="find">Look up</button>
+            </div>
+            <p id="found" role="status" hidden></p>
             <div class="fields">
               <label>King level<select id="kt"></select></label>
               <label>Highest card level<select id="top"></select></label>
               <label>Cards at that level<select id="count"></select></label>
+              <label>Boost potions<select id="potions"></select></label>
             </div>
           </fieldset>
         </div>

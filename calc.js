@@ -21,28 +21,25 @@
    Sellers there charge in a straight line (2,000 to 8,000 costs them exactly three 2,000 stretches). The bulk
    discount below is the owner's own rule, so one long order always beats the same stretches ordered apart.
 
-   LEVELS: opp = the usual opponent card level on that stretch. 4,000 to 10,000 trophies come from a battle-log
-   sample of 2026-11-28 (averages 9.45 under 5,000 up to 13.86 past 9,000); the rest are estimates. A good
-   booster can play ONE_UNDER levels below that, so need = opp - ONE_UNDER.
-   win = a booster's win rate with a deck at `need`; minutes = one battle with queueing. Both are estimates. */
+   LEVELS and time come from LEVEL DATA and the game-by-game run below. Ranked and medal stretches keep `hours`:
+   the owner's estimate of their length at win rate `win`, which sets how much progress one game brings. */
 
-const ONE_UNDER = 1;
 const TROPHIES_PER_WIN = 30;
-const PROMISE_HOURS = [1, 2, 3, 5, 8, 12];   // the delivery times sellers quote; anything longer is promised in days
+const PROMISE_HOURS = [1, 2, 3, 4, 5, 6, 8, 10, 12];   // the delivery times sellers quote; anything longer is promised in days
 const HOURS_PER_DAY = 16;     // for those days: a hard day of play, counted against the slow end of the time range
 const MIN_PRICE = 1;
 const BULK_STEP = 0.05;       // every extra stretch in one order takes 5% off the whole order,
 const BULK_MAX = 0.2;         // up to 20%. Prices are then rounded down to a whole dollar.
 
 const TROPHY_BANDS = [
-  { from: 0,     to: 2000,  price: 3,  opp: 7,       win: 0.96, minutes: 2.5 },
-  { from: 2000,  to: 4000,  price: 3,  opp: 9,       win: 0.94, minutes: 2.8 },
-  { from: 4000,  to: 6000,  price: 3,  opp: 10.5, win: 0.9,  minutes: 3.2 },
-  { from: 6000,  to: 8000,  price: 4,  opp: 11.5, win: 0.86, minutes: 3.5 },
-  { from: 8000,  to: 10000, price: 4,  opp: 13.5, win: 0.8,  minutes: 3.8 },
-  { from: 10000, to: 12000, price: 5,  opp: 15,   win: 0.75, minutes: 4 },
-  { from: 12000, to: 14000, price: 5,  opp: 16,     win: 0.7,  minutes: 4.2 },
-  { from: 14000, to: 15000, price: 3,  opp: 16,     win: 0.68, minutes: 4.3 },   // no offers: 1,000 trophies at the rate below, rounded up
+  { from: 0,     to: 2000,  price: 3 },
+  { from: 2000,  to: 4000,  price: 3 },
+  { from: 4000,  to: 6000,  price: 3 },
+  { from: 6000,  to: 8000,  price: 4 },
+  { from: 8000,  to: 10000, price: 4 },
+  { from: 10000, to: 12000, price: 5 },
+  { from: 12000, to: 14000, price: 5 },
+  { from: 14000, to: 15000, price: 3 },   // no offers: 1,000 trophies at the rate below, rounded up
 ];
 
 // Ranked has seven leagues, numbered 1 to 7 by the game and its API. The game calls the first three Master I to
@@ -52,23 +49,23 @@ const UC = LEAGUES.length;
 // step i climbs from LEAGUES[i] to LEAGUES[i + 1]. With the bulk discount the whole climb comes to $18, Champion
 // up to $12 and Royal Champ up to $5, each inside the offers for that request.
 const RANKED_STEPS = [
-  { price: 2, opp: 13.5, win: 0.8,  hours: 1 },
-  { price: 2, opp: 14,   win: 0.78, hours: 1.25 },
-  { price: 3, opp: 14.5, win: 0.75, hours: 1.5 },
-  { price: 3, opp: 15,   win: 0.72, hours: 2 },
-  { price: 4, opp: 15.5, win: 0.7,  hours: 2.5 },
-  { price: 4, opp: 16,   win: 0.68, hours: 3 },
+  { price: 2, win: 0.8,  hours: 1 },
+  { price: 2, win: 0.78, hours: 1.25 },
+  { price: 3, win: 0.75, hours: 1.5 },
+  { price: 3, win: 0.72, hours: 2 },
+  { price: 4, win: 0.7,  hours: 2.5 },
+  { price: 4, win: 0.68, hours: 3 },
 ];
 
 // Ultimate Champ medals. With the bulk discount 1,000 to 2,000 and 2,000 to 3,000 land on their offers ($24, $33.50).
-// opp 17 is not a real level: it makes need = 16, because past 2,000 medals even a strong booster wants a maxed deck.
+// Past 2,000 medals even a strong booster wants a maxed deck: see MEDAL_DECK.
 const MEDAL_BANDS = [
-  { from: 0,    to: 1000, price: 8, opp: 16,   win: 0.68, hours: 2 },
-  { from: 1000, to: 1500, price: 8, opp: 16,   win: 0.66, hours: 3 },
-  { from: 1500, to: 2000, price: 12, opp: 16.5, win: 0.62, hours: 6 },
-  { from: 2000, to: 2500, price: 13, opp: 17,   win: 0.6,  hours: 8 },
-  { from: 2500, to: 3000, price: 16, opp: 17,   win: 0.58, hours: 11 },
-  { from: 3000, to: 3500, price: 23, opp: 17,   win: 0.56, hours: 15 },   // no offers: carried on from the stretch below
+  { from: 0,    to: 1000, price: 8, win: 0.68, hours: 2 },
+  { from: 1000, to: 1500, price: 8, win: 0.66, hours: 3 },
+  { from: 1500, to: 2000, price: 12, win: 0.62, hours: 6 },
+  { from: 2000, to: 2500, price: 13, win: 0.6,  hours: 8 },
+  { from: 2500, to: 3000, price: 16, win: 0.58, hours: 11 },
+  { from: 3000, to: 3500, price: 23, win: 0.56, hours: 15 },   // no offers: carried on from the stretch below
 ];
 
 // one run to 12 wins; challenges are played at tournament levels, so they carry no level need. A Grand Challenge
@@ -78,8 +75,23 @@ const CHALLENGES = {
   grand: { name: "Grand Challenge", price: 4, hours: 1.2 },
 };
 
-// King Tower levels the arenas ask for before they let an account in (from the game's wiki, via a third-party guide)
-const KT_GATES = [[5500, 11], [8000, 12], [11000, 13]];
+/* LEVEL DATA, from real battle logs (2026-12-20): 100 different opponents for every 500 trophies of Trophy Road
+   (14,000 to 15,000 is the Seasonal Trophy Road, whose games show the full count) and 100 for each Ranked league,
+   3,700 players in all. 50 of 55 rechecked profiles had exactly this King Tower; the other 5 had levelled up since.
+   Each entry is the opponents' average [King Tower, deck level]. The NEEDS are the average rounded up, minus one,
+   because the owner can play one level under. Past 14,500 the game plays every card below level 15 at 15.
+   Refresh by sampling again. */
+const ROAD_AVG = [[3.31, 3.65], [5.27, 5.05], [6.96, 6.51], [8.04, 7.51], [8.8, 8.15], [9.43, 8.9], [9.91, 9.06],
+  [10.43, 9.56], [10.94, 10], [11.1, 10.24], [11.41, 10.57], [11.9, 10.81], [12.08, 11.25], [12.26, 11.63],
+  [12.88, 11.88], [12.98, 12.3], [13.08, 12.63], [13.6, 13.17], [13.8, 13.29], [13.92, 13.59], [14.08, 14.11],
+  [14.69, 14.4], [14.72, 14.61], [15.03, 15.13], [15.03, 15.24], [15.32, 15.3], [15.48, 15.48], [15.73, 15.74],
+  [15.9, 15.84], [15.98, 15.79]];   // one per 500 trophies, from 0
+const LEAGUE_AVG = [[15.88, 15.8], [15.89, 15.86], [15.99, 15.92], [15.96, 15.94], [15.99, 15.95], [16, 15.96], [15.98, 15.98]];
+const needOf = ([kt, deck]) => [Math.ceil(kt - 1e-9) - 1, Math.ceil(deck - 1e-9) - 1];
+const ROAD_NEEDS = ROAD_AVG.map(needOf), LEAGUE_NEEDS = LEAGUE_AVG.map(needOf);
+const SEASONAL_FROM = 14000, BOOST_FROM = 14500, BOOST_LEVEL = 15;
+const MEDAL_DECK = [2000, 16];   // from 2,000 medals on the deck needs level 16 cards
+const BIG_PUSH = 4000;   // more trophies than this in one order only for an account at the full average the whole way
 const POTION_HOURS = 3;
 
 /* Card roles, for picking the best deck an account can field. Anything not listed is a support troop. */
@@ -102,7 +114,7 @@ function cardLevel(card) {
   return card.level + (16 - card.maxLevel);
 }
 
-const META = typeof META_DECKS !== "undefined" ? META_DECKS : typeof require !== "undefined" ? require("./decks.js") : [];
+const META = typeof META_DECKS !== "undefined" ? META_DECKS : [];   // the site and the bot have no decks.js
 const OWN_DECK_EDGE = 4;   // a top deck replaces the account's own only when it is half a level a card higher
 
 /** The deck a booster would run on this account, as { cards (eight, best first), why (a few words) }.
@@ -194,19 +206,130 @@ function effectiveLevel({ kt, l16, l15, rest, potions }) {
   return (deck.reduce((s, v) => s + v, 0) + 2 * kt) / 10;
 }
 
-/** How much longer a stretch takes when the account is `gap` levels under what it needs (under 0 = over-levelled,
-    counted up to one level). Each level costs about five points of win rate, never below 52%. */
-function slowdown(win, gap) {
-  const now = Math.min(0.97, Math.max(0.52, win - 0.05 * Math.max(-1, gap)));
-  return (2 * win - 1) / (2 * now - 1);
+/* ---------- Can it be done, and how long: a game-by-game run ----------
+   Every game the booster plays the account's deck (potions lift the weakest cards to the King Tower level for
+   3 hours) against that stretch's real opponents (LEVEL DATA). The win rate follows the level gap, and the
+   position moves on: trophies, Ranked progress or medals. The boost is not possible when the account is under the
+   level needs, or when the win rate falls under STALL somewhere on the way. */
+const MINUTES_PER_GAME = 5;   // the owner's pace: one game every 5 minutes, queue and overtime included
+const WIN_EVEN = 0.95;        // the owner's win rate at equal levels: top-player pace, a maxed deck loses 1 or 2 games in 3 hours
+const WIN_PER_LEVEL = 0.12;   // each level of difference in play level moves it this much (a level is about 10% stats)
+const WIN_MIN = 0.03, WIN_MAX = 0.98;   // even far over-levelled, a bad matchup still loses now and then
+const STALL = 0.55;           // under this the climb stalls (about 3 trophies a game), so the boost is not possible
+const MAX_HOURS = 160;        // ten hard days of play
+const STRONG = { kt: 16, l16: 16, l15: 0, rest: 16, potions: 0 };   // a maxed account, for times when a boost is blocked
+
+/** The 8 deck cards, weakest first: `l16` level 16 cards, `l15` level 15 cards and the rest at `rest`. */
+function cardsOf({ l16, l15, rest }) {
+  l16 = Math.min(8, Math.max(0, l16));
+  l15 = Math.min(8 - l16, Math.max(0, l15));
+  return [...Array(8 - l16 - l15).fill(rest), ...Array(l15).fill(15), ...Array(l16).fill(16)];
+}
+const average = list => list.reduce((s, v) => s + v, 0) / list.length;
+/** Average deck level, no card counted under `floor`. */
+function deckLevel(account, floor = 0) { return average(cardsOf(account).map(v => Math.max(v, floor))); }
+/** Play level: the 8 cards plus the towers, which count as two cards at the King Tower level. */
+const playLevel = (cards, kt) => (cards.reduce((s, v) => s + v, 0) + 2 * kt) / 10;
+const winRate = gap => Math.min(WIN_MAX, Math.max(WIN_MIN, WIN_EVEN + WIN_PER_LEVEL * gap));
+
+/** Where a boost runs. idx(pos) names the stretch being played; gain(i, win) is the progress one game brings. */
+function course(kind, req) {
+  if (kind === "trophies") return {
+    start: req.from, end: req.to,
+    idx: pos => Math.min(ROAD_AVG.length - 1, Math.floor(pos / 500)),
+    opp: i => ROAD_AVG[i], need: i => ROAD_NEEDS[i], boosted: i => i * 500 >= BOOST_FROM,
+    gain: (i, w) => TROPHIES_PER_WIN * (2 * w - 1),
+    where: i => `${fmt(i * 500)} to ${fmt(i * 500 + 500)} trophies`, at: pos => `${fmt(Math.round(pos))} trophies`,
+    marks: steps(req.from, req.to, 250),
+  };
+  if (kind === "ranked") return {
+    start: req.from, end: req.to,
+    idx: pos => Math.floor(pos) - 1,
+    opp: i => LEAGUE_AVG[i], need: i => LEAGUE_NEEDS[i], boosted: () => false,
+    gain: (i, w) => (2 * w - 1) / (RANKED_STEPS[i].hours * 60 / MINUTES_PER_GAME * (2 * RANKED_STEPS[i].win - 1)),
+    where: i => LEAGUES[i], at: pos => LEAGUES[Math.floor(pos) - 1],
+    marks: steps(req.from, req.to, 1),
+  };
+  const band = pos => MEDAL_BANDS.findIndex(b => pos < b.to);
+  return {
+    start: req.from, end: req.to,
+    idx: pos => Math.max(0, band(pos)),
+    opp: () => LEAGUE_AVG[UC - 1], boosted: () => false,
+    need: i => MEDAL_BANDS[i].from >= MEDAL_DECK[0] ? [LEAGUE_NEEDS[UC - 1][0], MEDAL_DECK[1]] : LEAGUE_NEEDS[UC - 1],
+    gain: (i, w) => { const b = MEDAL_BANDS[i]; return (b.to - b.from) / (b.hours * 60 / MINUTES_PER_GAME * (2 * b.win - 1)) * (2 * w - 1); },
+    where: i => `${fmt(MEDAL_BANDS[i].from)} to ${fmt(MEDAL_BANDS[i].to)} medals`, at: pos => `${fmt(Math.round(pos))} medals`,
+    marks: steps(req.from, req.to, 250),
+  };
+}
+function steps(from, to, step) {
+  const out = [];
+  for (let v = from; v < to; v += step) out.push(v);
+  return out;
 }
 
-function verdict(gap) {
-  if (gap <= -1) return { kind: "good", label: "Easy", text: "The account is over-levelled for this." };
-  if (gap <= 0) return { kind: "good", label: "Good to go", text: "The account is strong enough." };
-  if (gap <= 1) return { kind: "warn", label: "Harder", text: "About a level under. Doable, but slower." };
-  if (gap <= 2) return { kind: "warn", label: "Much harder", text: "Two levels under. Expect a long grind." };
-  return { kind: "bad", label: "Too low", text: "More than two levels under. Don't promise this one." };
+/** One run with the potions drunk from position `potionAt` on. */
+function simulate(kind, req, account, potionAt) {
+  const c = course(kind, req), kt = account.kt, big = kind === "trophies" && req.to - req.from > BIG_PUSH;
+  const base = cardsOf(account), spare = Math.min(8, Math.max(0, account.spare16 ?? account.l16 - 8));
+  // past BOOST_FROM the 8 cards used most below it are banned: the second deck is the spare level 16 cards, the rest at 15
+  const second = [...Array(8 - spare).fill(BOOST_LEVEL), ...Array(spare).fill(16)];
+  // atNeed: the hours an account exactly at the level needs would take for the same progress (for the price)
+  let pos = c.start, hours = 0, atNeed = 0, potionHours = null, minWin = 1, oneUnder = false, worst = 0;
+  while (pos < c.end - 1e-9) {
+    const i = c.idx(pos);
+    if (potionHours === null && account.potions > 0 && pos >= potionAt) potionHours = hours;
+    const cards = (c.boosted(i) ? second : base).slice();
+    if (potionHours !== null) {
+      const lift = Math.min(8, Math.max(0, account.potions - 8 * Math.floor((hours - potionHours) / POTION_HOURS)));
+      cards.sort((a, b) => a - b);
+      for (let k = 0; k < lift; k++) cards[k] = Math.max(cards[k], kt);
+    }
+    const [nkt, ndeck] = c.need(i), [okt, odeck] = c.opp(i), deck = average(cards), maxed = cards.every(v => v >= 16);
+    const w = winRate(playLevel(cards, kt) - (8 * odeck + 2 * okt) / 10);
+    const fail = reason => ({ ok: false, reason, where: c.where(i), need: [nkt, ndeck], kt, deck, win: w, pos });
+    worst = Math.max(worst, (8 * ndeck + 2 * nkt) / 10);
+    if (deck < ndeck || kt < nkt - 1 || (kt === nkt - 1 && !maxed)) return fail("levels");
+    if (kt === nkt - 1) oneUnder = true;
+    // Seasonal Arena 2 plays every card at 15 or more for everyone, so the long-climb rule stops at its door
+    if (big && !c.boosted(i) && (kt < Math.min(16, nkt + 1) || deck < Math.min(16, ndeck + 1))) return fail("big");
+    if (w < STALL) return fail("stall");
+    if (hours > MAX_HOURS) return fail("time");
+    minWin = Math.min(minWin, w);
+    const gain = c.gain(i, w), needGain = c.gain(i, winRate((8 * ndeck + 2 * nkt - 8 * odeck - 2 * okt) / 10));
+    pos += gain;
+    hours += MINUTES_PER_GAME / 60;
+    atNeed += Math.min(1, gain / needGain) * MINUTES_PER_GAME / 60;
+  }
+  const potionAtLabel = potionHours === null ? null : c.at(potionAt);
+  return { ok: true, hours, atNeed, minWin, oneUnder, need: worst, potionAt: potionAtLabel,
+    potionHours: potionHours === null ? 0 : Math.min(hours - potionHours, Math.ceil(account.potions / 8) * POTION_HOURS) };
+}
+
+/** The best run: potions drunk where they save the most time. A failed boost returns the run that got furthest. */
+function bestRun(kind, req, account) {
+  const c = course(kind, req), starts = account.potions > 0 ? [Infinity, ...c.marks] : [Infinity];   // potions count only when they save time
+  let best = null, furthest = null;
+  for (const at of starts) {
+    const run = simulate(kind, req, account, at);
+    if (run.ok && (!best || run.hours < best.hours - 1e-9)) best = run;
+    if (!run.ok && (!furthest || run.pos > furthest.pos)) furthest = run;
+  }
+  return best || furthest;
+}
+
+function failText(run) {
+  const [nkt, ndeck] = run.need;
+  if (run.reason === "levels") return `Not possible: ${run.where} needs King Tower ${nkt} and cards around level ${ndeck}.`;
+  if (run.reason === "big") return `Not possible: over ${fmt(BIG_PUSH)} trophies at once needs King Tower ${Math.min(16, nkt + 1)} and cards around level ${Math.min(16, ndeck + 1)}.`;
+  if (run.reason === "stall") return `Not possible: the cards are too low to keep winning at ${run.where}.`;
+  return `Not possible: it would take over ${MAX_HOURS} hours.`;
+}
+
+function verdict(run) {
+  if (!run) return null;
+  if (!run.ok) return { kind: "bad", label: "Not possible", text: failText(run) };
+  if (run.oneUnder || run.minWin < 0.8) return { kind: "warn", label: "Harder", text: "Doable, but slower." };
+  return { kind: "good", label: "Good to go", text: "The account is strong enough." };
 }
 
 /** The delivery promise for a number of hours of play: the next of the times sellers quote, then whole days. */
@@ -217,35 +340,17 @@ function promise(hours) {
   return days === 1 ? "1 day" : `${days} days`;
 }
 
-/** Adds up the parts of a boost. Each part: { label, share (0 to 1 of the band), band, hours (at the needed level) }. */
-function total(parts, level, label) {
+/** Adds up the parts of a boost. Each part: { label, share (0 to 1 of its band), band, weight }. `extra` multiplies the
+    price when the account plays slower than one at the level needs: half of the extra time is charged, at most double. */
+function total(parts, label, hours, extra) {
   if (!parts.length) return { ok: false, error: "Nothing to boost: the target is not above the start." };
-  let worstGap = -Infinity, need = 0;
-  const rows = parts.map(p => {
-    const b = p.band, bandNeed = b.opp == null ? null : b.opp - ONE_UNDER;
-    const gap = bandNeed == null ? 0 : bandNeed - level;
-    if (bandNeed != null && gap > worstGap) { worstGap = gap; need = bandNeed; }
-    const slow = b.win ? slowdown(b.win, gap) : 1;
-    return {
-      label: p.label,
-      price: b.price * p.share * Math.min(2, 1 + 0.5 * Math.max(0, slow - 1)),   // half of the extra time is charged
-      hours: p.hours * slow,
-    };
-  });
-  const sum = k => rows.reduce((s, r) => s + r[k], 0);
-  const hours = sum("hours");
+  const weights = parts.reduce((s, p) => s + p.weight, 0);
+  const rows = parts.map(p => ({ label: p.label, price: p.band.price * p.share * extra, hours: hours * p.weight / weights }));
   const stretches = parts.reduce((s, p) => s + p.share, 0);
   const bulk = Math.min(BULK_MAX, BULK_STEP * Math.max(0, stretches - 1));
-  const price = Math.max(MIN_PRICE, Math.floor(sum("price") * (1 - bulk) + 1e-9));   // 1e-9: 0.1 * 10 must stay 1
-  const noLevels = worstGap === -Infinity;
-  return {
-    ok: true, label, rows, price, bulk,
-    hours, hoursLow: hours * 0.85, hoursHigh: hours * 1.25,
-    promise: promise(hours * 1.25),
-    perHour: price / hours,
-    level: noLevels ? null : level, need: noLevels ? null : need,
-    verdict: noLevels ? null : verdict(worstGap),
-  };
+  const price = Math.max(MIN_PRICE, Math.floor(rows.reduce((s, r) => s + r.price, 0) * (1 - bulk) + 1e-9));   // 1e-9: 0.1 * 10 must stay 1
+  return { ok: true, label, rows, price, bulk, hours, hoursLow: hours * 0.85, hoursHigh: hours * 1.1,
+    promise: promise(hours), perHour: price / hours };
 }
 
 function fmt(n) { return n.toLocaleString("en-US"); }
@@ -253,54 +358,52 @@ function fmt(n) { return n.toLocaleString("en-US"); }
 function trophyParts(from, to) {
   return TROPHY_BANDS.filter(b => to > b.from && from < b.to).map(b => {
     const a = Math.max(from, b.from), z = Math.min(to, b.to);
-    return {
-      label: `${fmt(a)} to ${fmt(z)}`, band: b, share: (z - a) / (b.to - b.from),
-      hours: (z - a) / (TROPHIES_PER_WIN * (2 * b.win - 1)) * b.minutes / 60,
-    };
+    return { label: `${fmt(a)} to ${fmt(z)}`, band: b, share: (z - a) / (b.to - b.from), weight: z - a };
   });
 }
 
 function medalParts(from, to) {
   return MEDAL_BANDS.filter(b => to > b.from && from < b.to).map(b => {
     const a = Math.max(from, b.from), z = Math.min(to, b.to), share = (z - a) / (b.to - b.from);
-    return { label: `${fmt(a)} to ${fmt(z)}`, band: b, share, hours: b.hours * share };
+    return { label: `${fmt(a)} to ${fmt(z)}`, band: b, share, weight: b.hours * share };
   });
 }
 
-/** The quote for one request. `account` = { kt, l16, l15, rest, potions }.
+/** The quote for one request. `account` = { kt, l16, l15, rest, potions }: King Tower, the deck's level 16 and
+    level 15 cards (level 16 cards past 8 make the second deck past 14,500), the level of the rest, and boost potions.
+    Optional `spare16`: level 16 cards outside the deck, when known (a looked-up account), in place of l16 - 8.
     kind "trophies" | "medals": { from, to };  "ranked": { from, to } as league numbers 1 to 7;
     "challenge": { challenge: "classic" | "grand", count }. */
 function quote(kind, req, account) {
-  const level = effectiveLevel(account);
-  let q;
-  if (kind !== "challenge" && !(req.to > req.from)) {
-    q = total([]);
-  } else if (kind === "trophies") {
-    q = total(trophyParts(req.from, req.to), level, `Trophy push ${fmt(req.from)} to ${fmt(req.to)}`);
-  } else if (kind === "medals") {
-    q = total(medalParts(req.from, req.to), level, `Ultimate Champ medals ${fmt(req.from)} to ${fmt(req.to)}`);
-  } else if (kind === "ranked") {
-    const parts = RANKED_STEPS.slice(req.from - 1, Math.max(req.from - 1, req.to - 1)).map((b, i) => ({
-      label: `Reach ${LEAGUES[req.from + i]}`, band: b, share: 1, hours: b.hours,
-    }));
-    q = total(parts, level, `Ranked ${LEAGUES[req.from - 1]} to ${LEAGUES[req.to - 1]}`);
-  } else {
-    const c = CHALLENGES[req.challenge];
-    const name = `${req.count} × ${c.name}`;
-    q = total([{ label: name, band: c, share: req.count, hours: c.hours * req.count }], level, name);
+  if (kind !== "challenge" && !(req.to > req.from)) return total([]);
+  if (kind === "challenge") {
+    const c = CHALLENGES[req.challenge], name = `${req.count} × ${c.name}`;
+    const q = total([{ label: name, band: c, share: req.count, weight: 1 }], name, c.hours * req.count, 1);
+    return Object.assign(q, { level: null, need: null, verdict: null, notes: [], blocked: false });
   }
-  if (!q.ok) return q;
+  const parts = kind === "trophies" ? trophyParts(req.from, req.to) : kind === "medals" ? medalParts(req.from, req.to)
+    : RANKED_STEPS.slice(req.from - 1, req.to - 1).map((b, i) => ({ label: `Reach ${LEAGUES[req.from + i]}`, band: b, share: 1, weight: b.hours }));
+  const label = kind === "trophies" ? `Trophy push ${fmt(req.from)} to ${fmt(req.to)}`
+    : kind === "medals" ? `Ultimate Champ medals ${fmt(req.from)} to ${fmt(req.to)}` : `Ranked ${LEAGUES[req.from - 1]} to ${LEAGUES[req.to - 1]}`;
+  const run = bestRun(kind, req, account), ref = bestRun(kind, req, STRONG);
+  const hours = run.ok ? run.hours : ref.hours;
+  const q = total(parts, label, hours, run.ok ? Math.min(2, 1 + 0.5 * Math.max(0, run.hours / run.atNeed - 1)) : 1);
+  q.run = run;
+  q.blocked = !run.ok;
+  q.verdict = verdict(run);
+  q.level = playLevel(cardsOf(account), account.kt);
+  q.need = ref.need;
   q.notes = [];
-  if (kind === "trophies") {
-    const gate = KT_GATES.filter(([at, kt]) => req.to > at && req.from < at && account.kt < kt).pop();
-    if (gate) q.notes.push({ kind: "bad", text: `Needs King Tower ${gate[1]} to pass ${fmt(gate[0])} trophies. This account has ${account.kt}.` });
-  }
-  if (q.verdict && account.potions > 0 && q.hours > POTION_HOURS) {
-    q.notes.push({ kind: "warn", text: `A potion lasts about ${POTION_HOURS} hours. This takes about ${Math.round(q.hours)}.` });
+  if (!run.ok) q.notes.push({ kind: "bad", text: failText(run) });
+  else if (run.oneUnder) q.notes.push({ kind: "warn", text: "King Tower is one under, but the maxed deck makes up for it." });
+  if (run.ok && run.potionAt) q.notes.push({ kind: "good", text: `Use the potions from about ${run.potionAt}.` });
+  if (kind === "trophies" && req.to > SEASONAL_FROM) {
+    q.notes.push({ kind: "warn", text: `Trophies past ${fmt(SEASONAL_FROM)} reset when the season ends.` +
+      (req.to > BOOST_FROM ? ` Past ${fmt(BOOST_FROM)} a second deck is needed.` : "") });
   }
   return q;
 }
 
-const Calc = { quote, readAccount, effectiveLevel, bestDeck, cardLevel, slowdown, LEAGUES, TROPHY_BANDS,
-  MEDAL_BANDS, RANKED_STEPS, CHALLENGES, ONE_UNDER, UC };
+const Calc = { quote, simulate, bestRun, readAccount, effectiveLevel, deckLevel, winRate, ROAD_AVG, ROAD_NEEDS, LEAGUE_AVG, LEAGUE_NEEDS, bestDeck, cardLevel, LEAGUES, TROPHY_BANDS,
+  MEDAL_BANDS, RANKED_STEPS, CHALLENGES, UC, BIG_PUSH };
 if (typeof module !== "undefined") module.exports = Calc;
