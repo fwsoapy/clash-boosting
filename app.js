@@ -20,7 +20,7 @@ fill($("rTo"), Calc.LEAGUES.map((n, i) => [i + 1, n]), 4);
 fill($("kt"), range(1, 16).reverse().map(n => [n, n]), 15);
 fill($("top"), range(1, 16).reverse().map(n => [n, n]), 15);
 fill($("count"), range(1, 10).map(n => [n, n === 10 ? "10+" : n]), 4);
-fill($("potions"), range(0, 24).map(n => [n, n === 24 ? "24+" : n]), 0);
+fill($("potions"), range(0, Calc.MAX_POTIONS).map(n => [n, n]), 0);
 
 /** The account in calc.js terms: the looked-up one, or from the picks. Picked cards below the top level are counted
     one level lower, a fair guess for most decks. Level 16 cards past 8 make the second deck past 14,500. */

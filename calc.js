@@ -93,6 +93,7 @@ const SEASONAL_FROM = 14000, BOOST_FROM = 14500, BOOST_LEVEL = 15;
 const MEDAL_DECK = [2000, 16];   // from 2,000 medals on the deck needs level 16 cards
 const BIG_PUSH = 4000;   // more trophies than this in one order only for an account at the full average the whole way
 const POTION_HOURS = 3;
+const MAX_POTIONS = 8;   // the most boost potions an account can hold
 
 /* Card roles, for picking the best deck an account can field. Anything not listed is a support troop. */
 const WIN_CONDITIONS = new Set(["Hog Rider", "Royal Giant", "Giant", "Golem", "Lava Hound", "Balloon", "Miner",
@@ -202,7 +203,7 @@ function effectiveLevel({ kt, l16, l15, rest, potions }) {
   l16 = Math.min(8, Math.max(0, l16));
   l15 = Math.min(8 - l16, Math.max(0, l15));
   const deck = [...Array(l16).fill(16), ...Array(l15).fill(15), ...Array(8 - l16 - l15).fill(rest)].sort((a, b) => a - b);
-  for (let i = 0; i < Math.min(potions, 8); i++) deck[i] = Math.max(deck[i], kt);
+  for (let i = 0; i < Math.min(potions || 0, MAX_POTIONS); i++) deck[i] = Math.max(deck[i], kt);
   return (deck.reduce((s, v) => s + v, 0) + 2 * kt) / 10;
 }
 
@@ -269,6 +270,7 @@ function steps(from, to, step) {
 
 /** One run with the potions drunk from position `potionAt` on. */
 function simulate(kind, req, account, potionAt) {
+  account = { ...account, potions: Math.min(MAX_POTIONS, Math.max(0, Math.floor(account.potions) || 0)) };
   const c = course(kind, req), kt = account.kt, big = kind === "trophies" && req.to - req.from > BIG_PUSH;
   const base = cardsOf(account), spare = Math.min(8, Math.max(0, account.spare16 ?? account.l16 - 8));
   // past BOOST_FROM the 8 cards used most below it are banned: the second deck is the spare level 16 cards, the rest at 15
@@ -307,6 +309,7 @@ function simulate(kind, req, account, potionAt) {
 
 /** The best run: potions drunk where they save the most time. A failed boost returns the run that got furthest. */
 function bestRun(kind, req, account) {
+  account = { ...account, potions: Math.min(MAX_POTIONS, Math.max(0, Math.floor(account.potions) || 0)) };
   const c = course(kind, req), starts = account.potions > 0 ? [Infinity, ...c.marks] : [Infinity];   // potions count only when they save time
   let best = null, furthest = null;
   for (const at of starts) {
@@ -405,5 +408,5 @@ function quote(kind, req, account) {
 }
 
 const Calc = { quote, simulate, bestRun, readAccount, effectiveLevel, deckLevel, winRate, ROAD_AVG, ROAD_NEEDS, LEAGUE_AVG, LEAGUE_NEEDS, bestDeck, cardLevel, LEAGUES, TROPHY_BANDS,
-  MEDAL_BANDS, RANKED_STEPS, CHALLENGES, UC, BIG_PUSH };
+  MEDAL_BANDS, RANKED_STEPS, CHALLENGES, UC, BIG_PUSH, MAX_POTIONS };
 if (typeof module !== "undefined") module.exports = Calc;
