@@ -48,13 +48,15 @@ const LEAGUES = ["League 1", "League 2", "League 3", "Champion", "Grand Champ", 
 const UC = LEAGUES.length;
 // step i climbs from LEAGUES[i] to LEAGUES[i + 1]. With the bulk discount the whole climb comes to $18, Champion
 // up to $12 and Royal Champ up to $5, each inside the offers for that request.
+// steps: net wins to the next league. golden: a loss never drops below every nth step. Both from the Ranked wiki page
+// (2026-12-21); last season's step multiplier isn't in the API, so a real climb can be shorter than this.
 const RANKED_STEPS = [
-  { price: 2, win: 0.8,  hours: 1 },
-  { price: 2, win: 0.78, hours: 1.25 },
-  { price: 3, win: 0.75, hours: 1.5 },
-  { price: 3, win: 0.72, hours: 2 },
-  { price: 4, win: 0.7,  hours: 2.5 },
-  { price: 4, win: 0.68, hours: 3 },
+  { price: 2, steps: 11, golden: 5 },
+  { price: 2, steps: 11, golden: 6 },
+  { price: 3, steps: 11, golden: 7 },
+  { price: 3, steps: 10, golden: 0 },
+  { price: 4, steps: 10, golden: 0 },
+  { price: 4, steps: 10, golden: 0 },
 ];
 
 // Ultimate Champ medals. With the bulk discount 1,000 to 2,000 and 2,000 to 3,000 land on their offers ($24, $33.50).
@@ -79,7 +81,8 @@ const CHALLENGES = {
    (14,000 to 15,000 is the Seasonal Trophy Road, whose games show the full count) and 100 for each Ranked league,
    3,700 players in all. 50 of 55 rechecked profiles had exactly this King Tower; the other 5 had levelled up since.
    Each entry is the opponents' average [King Tower, deck level]. The NEEDS are the average rounded up, minus one,
-   because the owner can play one level under. Past 14,500 the game plays every card below level 15 at 15.
+   because the owner can play one level under. King Tower must be there (or one under with a maxed deck); cards under
+   it only lower the win rate. Past 14,500 the game plays every card below level 15 at 15.
    Refresh by sampling again. */
 const ROAD_AVG = [[3.31, 3.65], [5.27, 5.05], [6.96, 6.51], [8.04, 7.51], [8.8, 8.15], [9.43, 8.9], [9.91, 9.06],
   [10.43, 9.56], [10.94, 10], [11.1, 10.24], [11.41, 10.57], [11.9, 10.81], [12.08, 11.25], [12.26, 11.63],
@@ -93,6 +96,14 @@ const SEASONAL_FROM = 14000, BOOST_FROM = 14500, BOOST_LEVEL = 15;
 const MEDAL_DECK = [2000, 16];   // from 2,000 medals on the deck needs level 16 cards
 const BIG_PUSH = 4000;   // more trophies than this in one order only for an account at the full average the whole way
 const POTION_HOURS = 3;
+/* Cards the game itself plays at the King Tower level right now, seen in 299 players' battle logs (2026-12-21): the
+   season's four, and the week's. An ended entry stops counting by itself. shortcut: typed in by hand, add new
+   ones each Monday and each season. */
+const BOOSTED = [
+  { until: Date.UTC(2027, 0, 4, 9), cards: ["Archer Queen", "Archers", "Barbarians", "Barbarian Barrel"] },
+  { until: Date.UTC(2026, 11, 28, 9), cards: ["Guards", "Hog Rider"] },
+];
+const boostedNow = (now = Date.now()) => BOOSTED.filter(b => now < b.until).flatMap(b => b.cards);
 const MAX_POTIONS = 8;   // the most boost potions an account can hold
 
 /* Card roles, for picking the best deck an account can field. Anything not listed is a support troop. */
@@ -115,18 +126,20 @@ function cardLevel(card) {
   return card.level + (16 - card.maxLevel);
 }
 
-const META = typeof META_DECKS !== "undefined" ? META_DECKS : [];   // the site and the bot have no decks.js
+const META = typeof META_DECKS !== "undefined" ? META_DECKS : typeof require === "function" ? require("./decks.js") : [];
 const OWN_DECK_EDGE = 4;   // a top deck replaces the account's own only when it is half a level a card higher
 
 /** The deck a booster would run on this account, as { cards (eight, best first), why (a few words) }.
     First choice is one of the account's own decks: those in its recent Trophy Road and Ranked `battles`
     ([{ cards: [names], won }]) and the one it has equipped (`current`), whichever it holds at the highest levels;
     ties go to the most played, then the most won. A deck top players use (decks.js) takes over only when the
-    account holds it OWN_DECK_EDGE levels higher. With neither, a rule of thumb: the best win condition, small
-    spell, big spell and five other cards. */
-function bestDeck(cards, current = [], battles = []) {
-  const owned = new Map(cards.map(c =>
-    [c.name, { name: c.name, level: cardLevel(c), role: role(c.name), icon: c.iconUrls && c.iconUrls.medium }]));
+    account holds it OWN_DECK_EDGE levels higher. With neither, a rule of thumb: the best win condition, small spell, big spell and five other cards.
+    `boosted` cards play at the King Tower level `kt`. */
+function bestDeck(cards, current = [], battles = [], boosted = [], kt = 0) {
+  const owned = new Map(cards.map(c => {
+    const own = cardLevel(c), level = boosted.includes(c.name) ? Math.max(own, kt) : own;
+    return [c.name, { name: c.name, level, boosted: level > own, role: role(c.name), icon: c.iconUrls && c.iconUrls.medium }];
+  }));
   const build = names => {
     const d = names.map(n => owned.get(n));
     return d.length === 8 && new Set(names).size === 8 && d.every(Boolean) ? d : null;
@@ -151,7 +164,6 @@ function bestDeck(cards, current = [], battles = []) {
   }
   if (top) return finish(top, "From top players");
   if (own) return finish(own, own.games ? `Their own, won ${own.wins} of ${own.games}` : "Their own");
-
   const pool = [...owned.values()].filter(c => !NOT_FOR_A_PUSH.has(c.name)).sort((a, b) => b.level - a.level);
   const deck = [];
   const take = (ok, n) => {
@@ -171,7 +183,8 @@ function bestDeck(cards, current = [], battles = []) {
 /** What the page's account fields should say for a player from the API, plus notes about the collection. */
 function readAccount(player) {
   const cards = player.cards || [];
-  const { cards: deck, why: deckWhy } = bestDeck(cards, player.currentDeck || [], player.battles || []);
+  const { cards: deck, why: deckWhy } = bestDeck(cards, player.currentDeck || [], player.battles || [],
+    player.boosted || boostedNow(), player.kingTowerLevel || 0);
   const n16 = deck.filter(c => c.level >= 16).length;
   const n15 = deck.filter(c => c.level === 15).length;
   const others = deck.filter(c => c.level < 15);
@@ -192,7 +205,9 @@ function readAccount(player) {
     league: league >= 1 && league <= UC ? league : null,
     medals: (player.currentPathOfLegendSeasonResult || {}).trophies || 0,
     deck, deckWhy, n16, n15, rest: Math.round(rest * 10) / 10,
+    spare16: maxed.filter(c => !deck.some(d => d.name === c.name)).length,
     total16: maxed.length, total15: cards.filter(c => cardLevel(c) === 15).length,
+    boosted: deck.filter(c => c.boosted).map(c => c.name),
     notes,
   };
 }
@@ -210,13 +225,15 @@ function effectiveLevel({ kt, l16, l15, rest, potions }) {
 /* ---------- Can it be done, and how long: a game-by-game run ----------
    Every game the booster plays the account's deck (potions lift the weakest cards to the King Tower level for
    3 hours) against that stretch's real opponents (LEVEL DATA). The win rate follows the level gap, and the
-   position moves on: trophies, Ranked progress or medals. The boost is not possible when the account is under the
-   level needs, or when the win rate falls under STALL somewhere on the way. */
+   position moves on: trophies, Ranked steps or medals. The boost is not possible when the King Tower is under the need,
+   or when the account climbs at under SLOWEST of the pace of one at the need.
+   Card levels against wins: 6,375 real games of 299 players (2026-12-21), each player compared with themself. A level
+   is worth 0.87 (standard error 0.09) in log odds. Past 1.5 levels under it falls faster: 3 wins in 35 such games. */
 const MINUTES_PER_GAME = 5;   // the owner's pace: one game every 5 minutes, queue and overtime included
-const WIN_EVEN = 0.95;        // the owner's win rate at equal levels: top-player pace, a maxed deck loses 1 or 2 games in 3 hours
-const WIN_PER_LEVEL = 0.12;   // each level of difference in play level moves it this much (a level is about 10% stats)
+const WIN_EVEN = 0.97;        // the owner's win rate at equal levels: 96% a little under, 1 or 2 losses in 3 hours maxed
+const LEVEL_ODDS = 0.87, FAR = 1.5, FAR_ODDS = 0.9;   // log odds a level; past FAR levels under, FAR_ODDS more
 const WIN_MIN = 0.03, WIN_MAX = 0.98;   // even far over-levelled, a bad matchup still loses now and then
-const STALL = 0.55;           // under this the climb stalls (about 3 trophies a game), so the boost is not possible
+const SLOWEST = 1 / 3, SLOW = 0.8;   // pace against an account at the need: under SLOWEST not possible, under SLOW harder
 const MAX_HOURS = 160;        // ten hard days of play
 const STRONG = { kt: 16, l16: 16, l15: 0, rest: 16, potions: 0 };   // a maxed account, for times when a boost is blocked
 
@@ -231,8 +248,24 @@ const average = list => list.reduce((s, v) => s + v, 0) / list.length;
 function deckLevel(account, floor = 0) { return average(cardsOf(account).map(v => Math.max(v, floor))); }
 /** Play level: the 8 cards plus the towers, which count as two cards at the King Tower level. */
 const playLevel = (cards, kt) => (cards.reduce((s, v) => s + v, 0) + 2 * kt) / 10;
-const winRate = gap => Math.min(WIN_MAX, Math.max(WIN_MIN, WIN_EVEN + WIN_PER_LEVEL * gap));
+const odds = p => Math.log(p / (1 - p));
+/** The owner's win rate `gap` play levels above (or below) the opponents; `even` is the rate at equal levels. */
+function winRate(gap, even = WIN_EVEN) {
+  const x = odds(even) + LEVEL_ODDS * gap + FAR_ODDS * Math.min(0, gap + FAR);
+  return Math.min(WIN_MAX, Math.max(WIN_MIN, 1 / (1 + Math.exp(-x))));
+}
+/** Games to climb a league's steps at win rate w. A step takes 1/w games plus, after a loss, winning the step below again. */
+function leagueGames({ steps: n, golden }, w) {
+  let games = 0, one = 0;
+  for (let s = 0; s < n; s++) {
+    one = s === 0 || (golden && s % golden === 0) ? 1 / w : (1 + (1 - w) * one) / w;
+    games += one;
+  }
+  return games;
+}
 
+const levelOf = ([kt, deck]) => (8 * deck + 2 * kt) / 10;
+const medalNeed = i => MEDAL_BANDS[i].from >= MEDAL_DECK[0] ? [LEAGUE_NEEDS[UC - 1][0], MEDAL_DECK[1]] : LEAGUE_NEEDS[UC - 1];
 /** Where a boost runs. idx(pos) names the stretch being played; gain(i, win) is the progress one game brings. */
 function course(kind, req) {
   if (kind === "trophies") return {
@@ -247,7 +280,7 @@ function course(kind, req) {
     start: req.from, end: req.to,
     idx: pos => Math.floor(pos) - 1,
     opp: i => LEAGUE_AVG[i], need: i => LEAGUE_NEEDS[i], boosted: () => false,
-    gain: (i, w) => (2 * w - 1) / (RANKED_STEPS[i].hours * 60 / MINUTES_PER_GAME * (2 * RANKED_STEPS[i].win - 1)),
+    gain: (i, w) => 1 / leagueGames(RANKED_STEPS[i], w),
     where: i => LEAGUES[i], at: pos => LEAGUES[Math.floor(pos) - 1],
     marks: steps(req.from, req.to, 1),
   };
@@ -256,7 +289,10 @@ function course(kind, req) {
     start: req.from, end: req.to,
     idx: pos => Math.max(0, band(pos)),
     opp: () => LEAGUE_AVG[UC - 1], boosted: () => false,
-    need: i => MEDAL_BANDS[i].from >= MEDAL_DECK[0] ? [LEAGUE_NEEDS[UC - 1][0], MEDAL_DECK[1]] : LEAGUE_NEEDS[UC - 1],
+    need: medalNeed,
+    // rated games find equal opponents, so the band's own win rate holds for an account at the need
+    even: i => { const x = Math.exp(odds(MEDAL_BANDS[i].win) - LEVEL_ODDS * (levelOf(medalNeed(i)) - levelOf(LEAGUE_AVG[UC - 1]))); return x / (1 + x); },
+    deckGate: i => MEDAL_BANDS[i].from >= MEDAL_DECK[0],
     gain: (i, w) => { const b = MEDAL_BANDS[i]; return (b.to - b.from) / (b.hours * 60 / MINUTES_PER_GAME * (2 * b.win - 1)) * (2 * w - 1); },
     where: i => `${fmt(MEDAL_BANDS[i].from)} to ${fmt(MEDAL_BANDS[i].to)} medals`, at: pos => `${fmt(Math.round(pos))} medals`,
     marks: steps(req.from, req.to, 250),
@@ -276,7 +312,7 @@ function simulate(kind, req, account, potionAt) {
   // past BOOST_FROM the 8 cards used most below it are banned: the second deck is the spare level 16 cards, the rest at 15
   const second = [...Array(8 - spare).fill(BOOST_LEVEL), ...Array(spare).fill(16)];
   // atNeed: the hours an account exactly at the level needs would take for the same progress (for the price)
-  let pos = c.start, hours = 0, atNeed = 0, potionHours = null, minWin = 1, oneUnder = false, worst = 0;
+  let pos = c.start, hours = 0, atNeed = 0, potionHours = null, games = 0, wins = 0, slowest = 1, oneUnder = false, worst = 0;
   while (pos < c.end - 1e-9) {
     const i = c.idx(pos);
     if (potionHours === null && account.potions > 0 && pos >= potionAt) potionHours = hours;
@@ -287,23 +323,25 @@ function simulate(kind, req, account, potionAt) {
       for (let k = 0; k < lift; k++) cards[k] = Math.max(cards[k], kt);
     }
     const [nkt, ndeck] = c.need(i), [okt, odeck] = c.opp(i), deck = average(cards), maxed = cards.every(v => v >= 16);
-    const w = winRate(playLevel(cards, kt) - (8 * odeck + 2 * okt) / 10);
+    const even = c.even ? c.even(i) : WIN_EVEN, w = winRate(playLevel(cards, kt) - levelOf([okt, odeck]), even);
+    const gain = c.gain(i, w), needGain = c.gain(i, winRate(levelOf([nkt, ndeck]) - levelOf([okt, odeck]), even));
     const fail = reason => ({ ok: false, reason, where: c.where(i), need: [nkt, ndeck], kt, deck, win: w, pos });
-    worst = Math.max(worst, (8 * ndeck + 2 * nkt) / 10);
-    if (deck < ndeck || kt < nkt - 1 || (kt === nkt - 1 && !maxed)) return fail("levels");
+    worst = Math.max(worst, levelOf([nkt, ndeck]));
+    if ((c.deckGate && c.deckGate(i) && deck < ndeck) || kt < nkt - 1 || (kt === nkt - 1 && !maxed)) return fail("levels");
     if (kt === nkt - 1) oneUnder = true;
     // Seasonal Arena 2 plays every card at 15 or more for everyone, so the long-climb rule stops at its door
     if (big && !c.boosted(i) && (kt < Math.min(16, nkt + 1) || deck < Math.min(16, ndeck + 1))) return fail("big");
-    if (w < STALL) return fail("stall");
+    if (gain < SLOWEST * needGain) return fail("stall");
     if (hours > MAX_HOURS) return fail("time");
-    minWin = Math.min(minWin, w);
-    const gain = c.gain(i, w), needGain = c.gain(i, winRate((8 * ndeck + 2 * nkt - 8 * odeck - 2 * okt) / 10));
+    slowest = Math.min(slowest, gain / needGain);
+    games++;
+    wins += w;
     pos += gain;
     hours += MINUTES_PER_GAME / 60;
     atNeed += Math.min(1, gain / needGain) * MINUTES_PER_GAME / 60;
   }
   const potionAtLabel = potionHours === null ? null : c.at(potionAt);
-  return { ok: true, hours, atNeed, minWin, oneUnder, need: worst, potionAt: potionAtLabel,
+  return { ok: true, hours, atNeed, games, win: wins / games, slowest, oneUnder, need: worst, potionAt: potionAtLabel,
     potionHours: potionHours === null ? 0 : Math.min(hours - potionHours, Math.ceil(account.potions / 8) * POTION_HOURS) };
 }
 
@@ -322,16 +360,16 @@ function bestRun(kind, req, account) {
 
 function failText(run) {
   const [nkt, ndeck] = run.need;
-  if (run.reason === "levels") return `Not possible: ${run.where} needs King Tower ${nkt} and cards around level ${ndeck}.`;
+  if (run.reason === "levels") return run.kt < nkt ? `Not possible: ${run.where} needs King Tower ${nkt}.` : `Not possible: ${run.where} needs level ${ndeck} cards.`;
   if (run.reason === "big") return `Not possible: over ${fmt(BIG_PUSH)} trophies at once needs King Tower ${Math.min(16, nkt + 1)} and cards around level ${Math.min(16, ndeck + 1)}.`;
-  if (run.reason === "stall") return `Not possible: the cards are too low to keep winning at ${run.where}.`;
+  if (run.reason === "stall") return `Not possible: the cards are too low for ${run.where}.`;
   return `Not possible: it would take over ${MAX_HOURS} hours.`;
 }
 
 function verdict(run) {
   if (!run) return null;
   if (!run.ok) return { kind: "bad", label: "Not possible", text: failText(run) };
-  if (run.oneUnder || run.minWin < 0.8) return { kind: "warn", label: "Harder", text: "Doable, but slower." };
+  if (run.oneUnder || run.slowest < SLOW) return { kind: "warn", label: "Harder", text: "Doable, but slower." };
   return { kind: "good", label: "Good to go", text: "The account is strong enough." };
 }
 
@@ -385,7 +423,7 @@ function quote(kind, req, account) {
     return Object.assign(q, { level: null, need: null, verdict: null, notes: [], blocked: false });
   }
   const parts = kind === "trophies" ? trophyParts(req.from, req.to) : kind === "medals" ? medalParts(req.from, req.to)
-    : RANKED_STEPS.slice(req.from - 1, req.to - 1).map((b, i) => ({ label: `Reach ${LEAGUES[req.from + i]}`, band: b, share: 1, weight: b.hours }));
+    : RANKED_STEPS.slice(req.from - 1, req.to - 1).map((b, i) => ({ label: `Reach ${LEAGUES[req.from + i]}`, band: b, share: 1, weight: b.steps }));
   const label = kind === "trophies" ? `Trophy push ${fmt(req.from)} to ${fmt(req.to)}`
     : kind === "medals" ? `Ultimate Champ medals ${fmt(req.from)} to ${fmt(req.to)}` : `Ranked ${LEAGUES[req.from - 1]} to ${LEAGUES[req.to - 1]}`;
   const run = bestRun(kind, req, account), ref = bestRun(kind, req, STRONG);
@@ -408,5 +446,5 @@ function quote(kind, req, account) {
 }
 
 const Calc = { quote, simulate, bestRun, readAccount, effectiveLevel, deckLevel, winRate, ROAD_AVG, ROAD_NEEDS, LEAGUE_AVG, LEAGUE_NEEDS, bestDeck, cardLevel, LEAGUES, TROPHY_BANDS,
-  MEDAL_BANDS, RANKED_STEPS, CHALLENGES, UC, BIG_PUSH, MAX_POTIONS };
+  MEDAL_BANDS, RANKED_STEPS, CHALLENGES, UC, BIG_PUSH, MAX_POTIONS, leagueGames, boostedNow };
 if (typeof module !== "undefined") module.exports = Calc;
