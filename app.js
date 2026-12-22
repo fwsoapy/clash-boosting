@@ -54,11 +54,6 @@ function goalText(req) {
   return [num(req.from), num(req.to)].join(" to ");
 }
 
-const FIT = {
-  good: "Your cards are ready for this.",
-  warn: "Your account can reach this, but it takes longer.",
-};
-
 function show(text, kindOf, el = $("note")) {
   el.hidden = !text;
   el.textContent = text || "";
@@ -103,7 +98,7 @@ function update() {
   $("price").textContent = money(q.price);
   $("price").classList.remove("is-off");
   $("eta").textContent = q.promise;
-  const fit = q.verdict ? [FIT[q.verdict.kind]] : [];
+  const fit = q.verdict ? [`Difficulty: ${q.verdict.label}`] : [];
   // the page stays short: only the season reset is worth telling a customer before they pay
   show([...fit, ...q.notes.map(n => n.text).filter(t => t.includes("reset"))].join("\n"), q.verdict && q.verdict.kind);
   show(q.bulk ? `Includes ${Math.round(q.bulk * 100)}% off for a longer order.` : "", "good", $("bulk"));

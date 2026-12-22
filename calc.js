@@ -322,7 +322,7 @@ function simulate(kind, req, account, potionAt) {
   // past BOOST_FROM the 8 cards used most below it are banned: the second deck is the spare level 16 cards, the rest at 15
   const second = [...Array(8 - spare).fill(BOOST_LEVEL), ...Array(spare).fill(16)];
   // atNeed: the hours an account exactly at the level needs would take for the same progress (for the price)
-  let pos = c.start, hours = 0, atNeed = 0, potionHours = null, games = 0, wins = 0, slowest = 1, oneUnder = false, worst = 0;
+  let pos = c.start, hours = 0, atNeed = 0, potionHours = null, games = 0, wins = 0, slowest = 1, lowestWin = 1, oneUnder = false, worst = 0;
   while (pos < c.end - 1e-9) {
     const i = c.idx(pos);
     if (potionHours === null && account.potions > 0 && pos >= potionAt) potionHours = hours;
@@ -344,6 +344,7 @@ function simulate(kind, req, account, potionAt) {
     if (gain < SLOWEST * needGain) return fail("stall");
     if (hours > MAX_HOURS) return fail("time");
     slowest = Math.min(slowest, gain / needGain);
+    lowestWin = Math.min(lowestWin, w);
     games++;
     wins += w;
     pos += gain;
@@ -351,7 +352,7 @@ function simulate(kind, req, account, potionAt) {
     atNeed += Math.min(1, gain / needGain) * MINUTES_PER_GAME / 60;
   }
   const potionAtLabel = potionHours === null ? null : c.at(potionAt);
-  return { ok: true, hours, atNeed, games, win: wins / games, slowest, oneUnder, need: worst, potionAt: potionAtLabel,
+  return { ok: true, hours, atNeed, games, win: wins / games, slowest, lowestWin, oneUnder, need: worst, potionAt: potionAtLabel,
     potionHours: potionHours === null ? 0 : Math.min(hours - potionHours, Math.ceil(account.potions / 8) * POTION_HOURS) };
 }
 
@@ -376,11 +377,14 @@ function failText(run) {
   return `Not possible: it would take over ${MAX_HOURS} hours.`;
 }
 
+/** Hard: King Tower one under, or clearly slower than an account at the need. Easy: at the opponents' level or above
+    the whole way (medals get harder as they rise, so those go by the win rate too). Possible: in between. */
 function verdict(run) {
   if (!run) return null;
   if (!run.ok) return { kind: "bad", label: "Not possible", text: failText(run) };
-  if (run.oneUnder || run.slowest < SLOW) return { kind: "warn", label: "Harder", text: "Doable, but slower." };
-  return { kind: "good", label: "Good to go", text: "The account is strong enough." };
+  if (run.oneUnder || run.slowest < SLOW) return { kind: "warn", label: "Hard", text: "Doable, but slower." };
+  if (run.lowestWin >= WIN_EVEN - 1e-9) return { kind: "good", label: "Easy", text: "The account is as strong as the opponents, or stronger." };
+  return { kind: "good", label: "Possible", text: "The account is strong enough." };
 }
 
 /** The delivery promise for a number of hours of play: the next of the times sellers quote, then whole days. */
