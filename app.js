@@ -96,7 +96,7 @@ function update() {
     $("price").textContent = "Not possible";
     $("price").classList.add("is-off");
     $("eta").textContent = "N/A";
-    show(q.notes.filter(n => n.kind !== "good").map(n => say(n.text)).join("\n"), "bad");
+    show(q.notes.filter(n => n.kind === "bad").map(n => say(n.text)).join("\n"), "bad");
     show("", null, $("bulk"));
     return;
   }
@@ -104,7 +104,8 @@ function update() {
   $("price").classList.remove("is-off");
   $("eta").textContent = q.promise;
   const fit = q.verdict ? [FIT[q.verdict.kind]] : [];
-  show([...fit, ...q.notes.map(n => say(n.text))].join("\n"), q.verdict && q.verdict.kind);
+  // the page stays short: only the season reset is worth telling a customer before they pay
+  show([...fit, ...q.notes.map(n => n.text).filter(t => t.includes("reset"))].join("\n"), q.verdict && q.verdict.kind);
   show(q.bulk ? `Includes ${Math.round(q.bulk * 100)}% off for a longer order.` : "", "good", $("bulk"));
 
   const title = kind === "medals" ? "Ultimate Champ medals" : $("type").textContent;
@@ -112,7 +113,7 @@ function update() {
   if (kind !== "challenge") {
     if (looked) {
       const a = looked.account;
-      lines.push(`Player tag: ${looked.tag}`, `King level ${a.kt}, cards: ${looked.all16} at level 16, ${looked.all15} at 15`);
+      lines.push(`Player tag: ${looked.tag}`, `King level ${a.kt}, ${looked.topCards}`);
     } else {
       const n = +$("count").value, top = $("top").value;
       lines.push(`King level ${acc.kt}, highest cards level ${top} (${top === "16" && n === 10 ? "10 or more" : n} cards)`);
@@ -211,7 +212,7 @@ function found(text, kindOf) {
 function use(player) {
   const a = Calc.readAccount(player), spare16 = a.spare16;
   if (!a.kt || a.deck.length < 8) return found("That account doesn't have 8 cards yet. Pick your levels below.", "bad");
-  looked = { tag: a.tag, all16: a.total16, all15: a.total15, account: { kt: a.kt, l16: a.n16, l15: a.n15, rest: a.rest, spare16 } };
+  looked = { tag: a.tag, topCards: a.topCards, account: { kt: a.kt, l16: a.n16, l15: a.n15, rest: a.rest, spare16 } };
   // the picks show the same account, roughly; changing one goes back to the picks
   const top = a.deck[0].level, atTop = a.deck.filter(c => c.level === top).length;
   $("kt").value = String(a.kt);
@@ -226,7 +227,7 @@ function use(player) {
     if (!(+$("rTo").value > a.league)) $("rTo").value = String(Math.min(Calc.LEAGUES.length, a.league + 1));
     if (a.league === Calc.UC && a.medals <= 3500) $("mFrom").value = a.medals;
   }
-  found([`Found ${a.name}: King level ${a.kt}, ${a.total16} ${a.total16 === 1 ? "card" : "cards"} at 16, ${a.total15} at 15.`, ...a.notes.map(n => n.text)].join("\n"));
+  found(`${a.name}: King level ${a.kt}\n${a.topCards}`);
   update();
 }
 async function lookUp() {

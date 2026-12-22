@@ -77,19 +77,20 @@ const CHALLENGES = {
   grand: { name: "Grand Challenge", price: 4, hours: 1.2 },
 };
 
-/* LEVEL DATA, from real battle logs (2026-12-20): 100 different opponents for every 500 trophies of Trophy Road
-   (14,000 to 15,000 is the Seasonal Trophy Road, whose games show the full count) and 100 for each Ranked league,
-   3,700 players in all. 50 of 55 rechecked profiles had exactly this King Tower; the other 5 had levelled up since.
-   Each entry is the opponents' average [King Tower, deck level]. The NEEDS are the average rounded up, minus one,
-   because the owner can play one level under. King Tower must be there (or one under with a maxed deck); cards under
-   it only lower the win rate. Past 14,500 the game plays every card below level 15 at 15.
+/* LEVEL DATA, from real battle logs (2026-12-21): 200 different opponents for every 500 trophies of Trophy Road
+   (14,000 to 15,000 is the Seasonal Trophy Road, whose games show the full count) and 200 for each Ranked league,
+   7,400 players in all, in games of the 3 days before. Every profile was fetched right after, and a player whose King
+   Tower or used cards had changed since the game was dropped.
+   Each entry is the opponents' average [King Tower, deck level as played]. The NEEDS are the average rounded up, minus
+   one, because the owner can play one level under. King Tower must be there (or one under with a maxed deck); cards
+   under it only lower the win rate. Past 14,500 the game plays every card below level 15 at 15.
    Refresh by sampling again. */
-const ROAD_AVG = [[3.31, 3.65], [5.27, 5.05], [6.96, 6.51], [8.04, 7.51], [8.8, 8.15], [9.43, 8.9], [9.91, 9.06],
-  [10.43, 9.56], [10.94, 10], [11.1, 10.24], [11.41, 10.57], [11.9, 10.81], [12.08, 11.25], [12.26, 11.63],
-  [12.88, 11.88], [12.98, 12.3], [13.08, 12.63], [13.6, 13.17], [13.8, 13.29], [13.92, 13.59], [14.08, 14.11],
-  [14.69, 14.4], [14.72, 14.61], [15.03, 15.13], [15.03, 15.24], [15.32, 15.3], [15.48, 15.48], [15.73, 15.74],
-  [15.9, 15.84], [15.98, 15.79]];   // one per 500 trophies, from 0
-const LEAGUE_AVG = [[15.88, 15.8], [15.89, 15.86], [15.99, 15.92], [15.96, 15.94], [15.99, 15.95], [16, 15.96], [15.98, 15.98]];
+const ROAD_AVG = [[3.67, 3.85], [5.62, 5.41], [7.46, 6.81], [8.04, 7.48], [8.94, 8.14], [9.52, 8.72], [9.98, 9.1],
+  [10.51, 9.61], [10.91, 10.05], [11.11, 10.36], [11.4, 10.64], [11.9, 11.07], [12.12, 11.43], [12.32, 11.62],
+  [12.83, 12.05], [13.05, 12.37], [13.27, 12.9], [13.56, 13.15], [13.82, 13.47], [14.06, 13.85], [14.21, 14.11],
+  [14.59, 14.48], [14.79, 14.75], [15.02, 15.03], [15.21, 15.29], [15.48, 15.49], [15.64, 15.63], [15.82, 15.73],
+  [15.96, 15.86], [15.99, 15.77]];   // one per 500 trophies, from 0
+const LEAGUE_AVG = [[15.9, 15.84], [15.96, 15.87], [15.97, 15.92], [15.98, 15.95], [15.99, 15.95], [16, 15.98], [15.99, 15.98]];
 const needOf = ([kt, deck]) => [Math.ceil(kt - 1e-9) - 1, Math.ceil(deck - 1e-9) - 1];
 const ROAD_NEEDS = ROAD_AVG.map(needOf), LEAGUE_NEEDS = LEAGUE_AVG.map(needOf);
 const SEASONAL_FROM = 14000, BOOST_FROM = 14500, BOOST_LEVEL = 15;
@@ -180,6 +181,15 @@ function bestDeck(cards, current = [], battles = [], boosted = [], kt = 0) {
   return finish(deck, "Best cards");
 }
 
+/** "1 card at 9, 12 cards at 8": how many cards the account has at its highest level and at the next one it has. */
+function topCards(cards) {
+  const levels = cards.map(cardLevel);
+  return [...new Set(levels)].sort((a, b) => b - a).slice(0, 2).map(level => {
+    const n = levels.filter(v => v === level).length;
+    return `${n} ${n === 1 ? "card" : "cards"} at ${level}`;
+  }).join(", ");
+}
+
 /** What the page's account fields should say for a player from the API, plus notes about the collection. */
 function readAccount(player) {
   const cards = player.cards || [];
@@ -206,7 +216,7 @@ function readAccount(player) {
     medals: (player.currentPathOfLegendSeasonResult || {}).trophies || 0,
     deck, deckWhy, n16, n15, rest: Math.round(rest * 10) / 10,
     spare16: maxed.filter(c => !deck.some(d => d.name === c.name)).length,
-    total16: maxed.length, total15: cards.filter(c => cardLevel(c) === 15).length,
+    topCards: topCards(cards),
     boosted: deck.filter(c => c.boosted).map(c => c.name),
     notes,
   };
