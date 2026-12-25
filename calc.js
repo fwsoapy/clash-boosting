@@ -15,8 +15,8 @@
      medals     1 to 1,000: $10 and $29     1,000 to 2,000: $24     2,000 to 3,000: $33.50
      challenges Classic: $1 to $10, most $3 to $5     Grand: $1 to $10 (elsewhere $12 against $5 for a Classic)
    Every price sits under the middle offer on the owner's call (2026-12-14). Trophies are the easy job: $3 to $5
-   for any 2,000, only a dollar or two more near the top. Ranked and medals are the hard ones and cost more for
-   their time. A Classic is $2 and a Grand $4.
+   for any 2,000, only a dollar or two more near the top. Ranked costs more for its time. Medals were cut to
+   near the trophy prices on 2026-12-24. A Classic is $2 and a Grand $4.
    To refresh: post the same requests again and edit the `price` numbers below.
    Sellers there charge in a straight line (2,000 to 8,000 costs them exactly three 2,000 stretches). The bulk
    discount below is the owner's own rule, so one long order always beats the same stretches ordered apart.
@@ -59,15 +59,15 @@ const RANKED_STEPS = [
   { price: 4, steps: 10, golden: 0 },
 ];
 
-// Ultimate Champ medals. With the bulk discount 1,000 to 2,000 and 2,000 to 3,000 land on their offers ($24, $33.50).
+// Ultimate Champ medals. Priced close to trophies on the owner's call (2026-12-24), far under the offers above.
 // Past 2,000 medals even a strong booster wants a maxed deck: see MEDAL_DECK.
 const MEDAL_BANDS = [
-  { from: 0,    to: 1000, price: 8, win: 0.68, hours: 2 },
-  { from: 1000, to: 1500, price: 8, win: 0.66, hours: 3 },
-  { from: 1500, to: 2000, price: 12, win: 0.62, hours: 6 },
-  { from: 2000, to: 2500, price: 13, win: 0.6,  hours: 8 },
-  { from: 2500, to: 3000, price: 16, win: 0.58, hours: 11 },
-  { from: 3000, to: 3500, price: 23, win: 0.56, hours: 15 },   // no offers: carried on from the stretch below
+  { from: 0,    to: 1000, price: 4, win: 0.68, hours: 2 },
+  { from: 1000, to: 1500, price: 4, win: 0.66, hours: 3 },
+  { from: 1500, to: 2000, price: 5, win: 0.62, hours: 6 },
+  { from: 2000, to: 2500, price: 6, win: 0.6,  hours: 8 },
+  { from: 2500, to: 3000, price: 7, win: 0.58, hours: 11 },
+  { from: 3000, to: 3500, price: 9, win: 0.56, hours: 15 },
 ];
 
 // one run to 12 wins; challenges are played at tournament levels, so they carry no level need. A Grand Challenge
