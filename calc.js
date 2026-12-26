@@ -134,7 +134,8 @@ const OWN_DECK_EDGE = 4;   // a top deck replaces the account's own only when it
     First choice is one of the account's own decks: those in its recent Trophy Road and Ranked `battles`
     ([{ cards: [names], won }]) and the one it has equipped (`current`), whichever it holds at the highest levels;
     ties go to the most played, then the most won. A deck top players use (decks.js) takes over only when the
-    account holds it OWN_DECK_EDGE levels higher. With neither, a rule of thumb: the best win condition, small spell, big spell and five other cards.
+    account holds it OWN_DECK_EDGE levels higher. When that deck isn't all level 16 but the account has the level 16
+    cards for one that is, the booster swaps to it. With neither, a rule of thumb: the best win condition, small spell, big spell and five other cards.
     `boosted` cards play at the King Tower level `kt`. */
 function bestDeck(cards, current = [], battles = [], boosted = [], kt = 0) {
   const owned = new Map(cards.map(c => {
@@ -163,9 +164,19 @@ function bestDeck(cards, current = [], battles = [], boosted = [], kt = 0) {
     const d = build(names);
     if (d && levels(d) >= (own ? levels(own) + OWN_DECK_EDGE : 0) && (!top || levels(d) > levels(top))) top = d;
   }
+  const usable = [...owned.values()].filter(c => !NOT_FOR_A_PUSH.has(c.name)).sort((a, b) => b.level - a.level);
+  const ready = top || own;
+  if (ready && ready.some(c => c.level < 16)) {
+    const full = pick(usable.filter(c => c.level >= 16));
+    if (full.length === 8 && full.some(c => c.role === "win") && full.some(c => c.role === "small" || c.role === "big")) return finish(full, "All level 16");
+  }
   if (top) return finish(top, "From top players");
   if (own) return finish(own, own.games ? `Their own, won ${own.wins} of ${own.games}` : "Their own");
-  const pool = [...owned.values()].filter(c => !NOT_FOR_A_PUSH.has(c.name)).sort((a, b) => b.level - a.level);
+  return finish(pick(usable), "Best cards");
+}
+
+/** Eight cards from `pool` (best first): a win condition, a small and a big spell, four others, then what's left, never over two win conditions. */
+function pick(pool) {
   const deck = [];
   const take = (ok, n) => {
     for (const c of pool) {
@@ -178,7 +189,7 @@ function bestDeck(cards, current = [], battles = [], boosted = [], kt = 0) {
   take(c => c.role === "big", 1);
   take(c => c.role === "support", 4);
   take(c => c.role !== "win" || deck.filter(d => d.role === "win").length < 2, 8 - deck.length);
-  return finish(deck, "Best cards");
+  return deck;
 }
 
 /** "1 card at 9, 12 cards at 8": how many cards the account has at its highest level and at the next one it has. */
